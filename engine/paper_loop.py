@@ -44,8 +44,12 @@ def run_paper_loop(
         if broker.positions:
             prices = {}
             for sym in list(broker.positions):
-                _, q = fetch_fn(sym, now_utc)
-                prices[sym] = float(q["ltp"])
+                try:
+                    _, q = fetch_fn(sym, now_utc)
+                    prices[sym] = float(q["ltp"])
+                except Exception as exc:
+                    if audit:
+                        audit.log("FETCH_ERROR", {"symbol": sym, "error": str(exc)}, now_utc=now_utc)
             exited = broker.check_exits(prices, now_utc=now_utc)
             if exited:
                 daily_state.record_flatten(exited)
@@ -56,18 +60,24 @@ def run_paper_loop(
             if sym in broker.positions:
                 events.append({"time": hhmm, "symbol": sym, "status": "HOLD", "decision": "HOLD", "reason": "position open; monitoring stop/target"})
                 continue
-            bars, quote = fetch_fn(sym, now_utc)
-            res = evaluate_and_execute_orb(
-                sym,
-                bars,
-                quote,
-                cfg,
-                broker,
-                daily_state.data["positions"],
-                now_utc,
-                audit=audit,
-                daily_state=daily_state,
-            )
+            try:
+                bars, quote = fetch_fn(sym, now_utc)
+                res = evaluate_and_execute_orb(
+                    sym,
+                    bars,
+                    quote,
+                    cfg,
+                    broker,
+                    daily_state.data["positions"],
+                    now_utc,
+                    audit=audit,
+                    daily_state=daily_state,
+                )
+            except Exception as exc:
+                if audit:
+                    audit.log("FETCH_ERROR", {"symbol": sym, "error": str(exc)}, now_utc=now_utc)
+                events.append({"time": hhmm, "symbol": sym, "status": "ERROR", "decision": "ERROR", "reason": str(exc)})
+                continue
             if res["status"] == "PASS" and sym in broker.positions:
                 daily_state.data.setdefault("position_details", {})[sym] = broker.positions[sym]
                 daily_state.save()

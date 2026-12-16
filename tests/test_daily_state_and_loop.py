@@ -138,6 +138,26 @@ class TestDailyStateAndPaperLoop(unittest.TestCase):
         code = run_cli(["RELIANCE.NS"], "config/small_step.json", self.state_dir, self.log_dir, once=True, fetch_fn=fake_fetch)
         self.assertEqual(code, 0)
 
+    def test_paper_loop_survives_transient_fetch_error(self):
+        cfg = load_config("config/small_step.json")
+        audit = AuditLogger(log_dir=self.log_dir)
+        ds = DailyState(state_dir=self.state_dir, date_str="2026-12-16")
+        broker = PaperBroker(initial_cash=cfg["budget"], audit=audit)
+        now_utc = datetime(2026, 12, 16, 4, 5, tzinfo=timezone.utc)
+
+        def flaky_fetch(sym, _now):
+            if sym == "RELIANCE.NS":
+                raise RuntimeError("HTTP 429 simulated")
+            return [], {"symbol": sym, "ltp": 1000.0, "series": "EQ", "ts_utc": now_utc}
+
+        events = run_paper_loop(
+            ["RELIANCE.NS", "TCS.NS"], cfg, flaky_fetch, broker, ds, audit=audit,
+            now_fn=lambda: now_utc, sleep_fn=lambda _: None, poll_seconds=0.0, max_iterations=1,
+        )
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]["status"], "ERROR")
+        self.assertEqual(events[1]["status"], "WAITING")
+
 
 if __name__ == "__main__":
     unittest.main()
