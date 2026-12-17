@@ -38,18 +38,28 @@ def net_reward_risk(
     target: float,
     qty: int,
     min_rr_net: float = 1.5,
+    side: str = "BUY",
 ) -> Dict[str, float | bool]:
-    """Compute gross and net-of-charges reward-to-risk for a long intraday trade."""
+    """Compute gross and net-of-charges reward-to-risk for a long (BUY) or short (SELL) intraday trade."""
     if qty <= 0:
         raise ValueError("Quantity must be greater than 0.")
-    if not (stop < entry < target):
-        raise ValueError("Stop must be less than entry, and entry must be less than target.")
-
-    gross_reward = round((target - entry) * qty, 2)
-    gross_risk = round((entry - stop) * qty, 2)
-
-    charges_at_target = calculate_intraday_charges(entry * qty, target * qty)["total_charges"]
-    charges_at_stop = calculate_intraday_charges(entry * qty, stop * qty)["total_charges"]
+    s = side.strip().upper()
+    if s == "BUY":
+        if not (stop < entry < target):
+            raise ValueError("BUY requires stop < entry < target.")
+        gross_reward = round((target - entry) * qty, 2)
+        gross_risk = round((entry - stop) * qty, 2)
+        charges_at_target = calculate_intraday_charges(entry * qty, target * qty)["total_charges"]
+        charges_at_stop = calculate_intraday_charges(entry * qty, stop * qty)["total_charges"]
+    elif s == "SELL":
+        if not (target < entry < stop):
+            raise ValueError("SELL requires target < entry < stop.")
+        gross_reward = round((entry - target) * qty, 2)
+        gross_risk = round((stop - entry) * qty, 2)
+        charges_at_target = calculate_intraday_charges(target * qty, entry * qty)["total_charges"]
+        charges_at_stop = calculate_intraday_charges(stop * qty, entry * qty)["total_charges"]
+    else:
+        raise ValueError(f"Unknown side: {side}")
 
     net_reward = round(gross_reward - charges_at_target, 2)
     net_risk = round(gross_risk + charges_at_stop, 2)

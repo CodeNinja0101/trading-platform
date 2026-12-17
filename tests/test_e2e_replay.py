@@ -78,6 +78,29 @@ class TestEndToEndReplay(unittest.TestCase):
         self.assertEqual(res["status"], "BLOCK")
         self.assertIn("late breakout", res["reason"])
 
+    def test_short_orb_and_rvol_filter(self):
+        cfg = load_config("config/small_step.json")
+        broker = PaperBroker(initial_cash=cfg["budget"])
+        base_utc = datetime(2026, 12, 16, 3, 45, tzinfo=timezone.utc)
+        bars = [
+            {"t": int((base_utc + timedelta(minutes=0)).timestamp()), "o": 1265.0, "h": 1268.0, "l": 1260.0, "c": 1262.0, "v": 100000},
+            {"t": int((base_utc + timedelta(minutes=5)).timestamp()), "o": 1262.0, "h": 1266.0, "l": 1259.0, "c": 1261.0, "v": 90000},
+            {"t": int((base_utc + timedelta(minutes=10)).timestamp()), "o": 1261.0, "h": 1264.0, "l": 1258.0, "c": 1260.0, "v": 95000},
+            {"t": int((base_utc + timedelta(minutes=15)).timestamp()), "o": 1260.0, "h": 1261.0, "l": 1252.0, "c": 1254.0, "v": 160000},
+        ]
+        now_entry = datetime(2026, 12, 16, 4, 5, tzinfo=timezone.utc)
+        # Low RVOL blocked
+        q_low = {"symbol": "RELIANCE.NS", "ltp": 1254.0, "series": "EQ", "ts_utc": now_entry, "rvol": 0.9}
+        res_blk = evaluate_and_execute_orb("RELIANCE.NS", bars, q_low, cfg, broker, {}, now_entry)
+        self.assertEqual(res_blk["status"], "BLOCK")
+        self.assertIn("RVOL", res_blk["reason"])
+
+        # High RVOL triggers SELL MIS ORB
+        q_hi = {"symbol": "RELIANCE.NS", "ltp": 1254.0, "series": "EQ", "ts_utc": now_entry, "rvol": 1.8}
+        res_ok = evaluate_and_execute_orb("RELIANCE.NS", bars, q_hi, cfg, broker, {}, now_entry)
+        self.assertEqual(res_ok["status"], "PASS")
+        self.assertEqual(res_ok["order"]["side"], "SELL")
+
 
 if __name__ == "__main__":
     unittest.main()

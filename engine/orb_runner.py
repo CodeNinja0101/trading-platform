@@ -44,6 +44,7 @@ def evaluate_and_execute_orb(
     daily_state: Optional[DailyState] = None,
     or_bars: int = 3,
     target_r: float = 2.0,
+    rvol: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run all Constitution guards, ORB trigger, net-R:R, Kronos cone, and paper order."""
     sym = normalize_ticker(symbol)
@@ -98,7 +99,16 @@ def evaluate_and_execute_orb(
             audit.log("BLOCK", {"symbol": sym, **res}, now_utc=now_utc)
         return res
 
-    # 4. Strictly closed bars ORB check
+    # 4. Opening RVOL filter (if rvol supplied via quote or arg)
+    eff_rvol = rvol if rvol is not None else quote.get("rvol")
+    min_rvol = float(cfg.get("min_rvol", 1.5))
+    if eff_rvol is not None and float(eff_rvol) < min_rvol:
+        res = {"status": "BLOCK", "reason": f"RVOL {float(eff_rvol):.2f} < min_rvol {min_rvol:.2f}"}
+        if audit:
+            audit.log("BLOCK", {"symbol": sym, **res}, now_utc=now_utc)
+        return res
+
+    # 5. Strictly closed bars ORB check (Long + optional Short MIS)
     closed = closed_bars_until(bars, now_utc, interval_sec=300)
     if len(closed) <= or_bars:
         return {"status": "WAITING", "reason": "opening range still forming or no post-OR bar closed"}
@@ -106,29 +116,45 @@ def evaluate_and_execute_orb(
     or_slice = closed[:or_bars]
     or_high = max(b["h"] for b in or_slice)
     or_low = min(b["l"] for b in or_slice)
+    allow_short = bool(cfg.get("allow_short_mis", False))
     trigger_idx = None
+    side = None
     for idx in range(or_bars, len(closed)):
         if closed[idx]["c"] > or_high:
             trigger_idx = idx
+            side = "BUY"
             break
-    if trigger_idx is None:
-        return {"status": "WAITING", "reason": f"no closed bar above OR high {or_high}"}
+        if allow_short and closed[idx]["c"] < or_low:
+            trigger_idx = idx
+            side = "SELL"
+            break
+    if trigger_idx is None or side is None:
+        return {"status": "WAITING", "reason": f"no closed bar outside OR [{or_low}, {or_high}]"}
 
     max_age = int(cfg.get("max_trigger_age_bars", 1))
     trigger_age = (len(closed) - 1) - trigger_idx
     if trigger_age > max_age:
-        res = {"status": "BLOCK", "reason": f"late breakout: triggered {trigger_age} bars ago (max {max_age})"}
+        res = {"status": "BLOCK", "reason": f"late breakout ({side}): triggered {trigger_age} bars ago (max {max_age})"}
         if audit:
             audit.log("BLOCK", {"symbol": sym, **res}, now_utc=now_utc)
         return res
 
     tick = cfg.get("tick_size", 0.05)
-    entry = round_tick(closed[trigger_idx]["c"], tick, "nearest")
-    stop = round_tick((or_high + or_low) / 2.0, tick, "down")
-    if stop >= entry:
-        return {"status": "BLOCK", "reason": f"stop {stop} >= entry {entry}"}
-    risk_ps = entry - stop
-    target = round_tick(entry + target_r * risk_ps, tick, "up")
+    or_mid = (or_high + or_low) / 2.0
+    if side == "BUY":
+        entry = round_tick(closed[trigger_idx]["c"], tick, "nearest")
+        stop = round_tick(or_mid, tick, "down")
+        if stop >= entry:
+            return {"status": "BLOCK", "reason": f"stop {stop} >= entry {entry}"}
+        risk_ps = entry - stop
+        target = round_tick(entry + target_r * risk_ps, tick, "up")
+    else:
+        entry = round_tick(closed[trigger_idx]["c"], tick, "nearest")
+        stop = round_tick(or_mid, tick, "up")
+        if stop <= entry:
+            return {"status": "BLOCK", "reason": f"stop {stop} <= entry {entry}"}
+        risk_ps = stop - entry
+        target = round_tick(entry - target_r * risk_ps, tick, "down")
 
     # 5. Position sizing (INR risk & max order caps)
     qty_by_risk = int(cfg["max_loss_per_trade_inr"] // risk_ps)
@@ -141,7 +167,7 @@ def evaluate_and_execute_orb(
         return res
 
     # 6. Net-of-charges R:R check
-    rr = net_reward_risk(entry, stop, target, qty, min_rr_net=cfg.get("min_reward_risk_net", 1.5))
+    rr = net_reward_risk(entry, stop, target, qty, min_rr_net=cfg.get("min_reward_risk_net", 1.5), side=side)
     if not rr["passes"]:
         res = {"status": "BLOCK", "reason": f"net R:R {rr['net_rr']} < {cfg.get('min_reward_risk_net', 1.5)}", "rr": rr}
         if audit:
@@ -165,8 +191,8 @@ def evaluate_and_execute_orb(
     cone = predict_cone(closed)
 
     # 8. Idempotent paper order submission
-    cid = make_client_order_id(_ist_date(now_utc), sym, "orb", trigger_idx)
-    order = broker.submit_bracket_order(cid, sym, qty, entry, stop, target, now_utc=now_utc)
+    cid = make_client_order_id(_ist_date(now_utc), sym, f"orb_{side.lower()}", trigger_idx)
+    order = broker.submit_bracket_order(cid, sym, qty, entry, stop, target, now_utc=now_utc, side=side)
     if not order.get("duplicate"):
         local_positions[sym] = local_positions.get(sym, 0) + order["fill_qty"]
         if daily_state is not None:

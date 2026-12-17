@@ -43,6 +43,11 @@ class TestConfigAndCharges(unittest.TestCase):
         tight = net_reward_risk(entry=1000.0, stop=998.0, target=1003.0, qty=5, min_rr_net=1.5)
         self.assertFalse(tight["passes"])
 
+        # Short (SELL) 2R trade passes 1.5 net R:R
+        short_good = net_reward_risk(entry=1000.0, stop=1010.0, target=980.0, qty=20, min_rr_net=1.5, side="SELL")
+        self.assertTrue(short_good["passes"])
+        self.assertGreater(short_good["net_rr"], 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()

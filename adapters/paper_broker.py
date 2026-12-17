@@ -30,6 +30,7 @@ class PaperBroker:
         target: float,
         fill_qty: Optional[int] = None,
         now_utc: Optional[datetime] = None,
+        side: str = "BUY",
     ) -> Dict[str, Any]:
         """Submit an idempotent bracket order; supports partial fills with dynamic SL/target qty."""
         if client_order_id in self.orders:
@@ -47,6 +48,9 @@ class PaperBroker:
         if cost > self.cash + 1e-6:
             raise BrokerError(f"Insufficient cash: need {cost:.2f}, have {self.cash:.2f}")
 
+        s = side.strip().upper()
+        if s not in ("BUY", "SELL"):
+            raise BrokerError(f"Invalid side: {side}")
         self.cash = round(self.cash - cost, 2)
         prev = self.positions.get(symbol)
         if prev:
@@ -57,6 +61,8 @@ class PaperBroker:
             avg = entry_price
 
         self.positions[symbol] = {
+            "symbol": symbol,
+            "side": s,
             "qty": total_qty,
             "avg_price": avg,
             "stop": stop,
@@ -68,6 +74,7 @@ class PaperBroker:
         order = {
             "client_order_id": client_order_id,
             "symbol": symbol,
+            "side": s,
             "qty": qty,
             "fill_qty": filled,
             "stop_qty": total_qty,
@@ -109,11 +116,16 @@ class PaperBroker:
             return None
         qty = pos["qty"]
         avg_price = pos["avg_price"]
-        pnl = round((exit_price - avg_price) * qty, 2)
-        charges = calculate_intraday_charges(avg_price * qty, exit_price * qty)["total_charges"]
+        side = pos.get("side", "BUY")
+        if side == "SELL":
+            pnl = round((avg_price - exit_price) * qty, 2)
+            charges = calculate_intraday_charges(exit_price * qty, avg_price * qty)["total_charges"]
+        else:
+            pnl = round((exit_price - avg_price) * qty, 2)
+            charges = calculate_intraday_charges(avg_price * qty, exit_price * qty)["total_charges"]
         net_pnl = round(pnl - charges, 2)
         self.realized_pnl = round(self.realized_pnl + pnl, 2)
-        self.cash = round(self.cash + exit_price * qty, 2)
+        self.cash = round(self.cash + avg_price * qty + pnl, 2)
 
         for oid, ord_rec in self.orders.items():
             if ord_rec["symbol"] == symbol and ord_rec["status"] in ("filled", "partial"):
@@ -144,11 +156,14 @@ class PaperBroker:
             ltp = prices.get(symbol)
             if ltp is None:
                 continue
-            if ltp <= pos["stop"]:
+            side = pos.get("side", "BUY")
+            hit_stop = (ltp >= pos["stop"]) if side == "SELL" else (ltp <= pos["stop"])
+            hit_target = (ltp <= pos["target"]) if side == "SELL" else (ltp >= pos["target"])
+            if hit_stop:
                 rec = self.close_symbol(symbol, ltp, reason="EXIT_STOP", now_utc=now_utc)
                 if rec:
                     closed.append(rec)
-            elif ltp >= pos["target"]:
+            elif hit_target:
                 rec = self.close_symbol(symbol, ltp, reason="EXIT_TARGET", now_utc=now_utc)
                 if rec:
                     closed.append(rec)

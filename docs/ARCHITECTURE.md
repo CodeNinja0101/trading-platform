@@ -27,3 +27,13 @@ flowchart LR
 2. **Why `Decimal` step-division for `round_tick()`?** `Decimal.quantize(Decimal("0.05"))` only sets 2 decimal places (`0.01`), NOT multiples of `0.05`. Exact `(d / tick).quantize(1) * tick` guarantees exchange-valid `₹0.05` ticks.
 3. **Why GitHub Actions `09:15 IST` (`03:45 UTC`) cron?** Free-tier GitHub `schedule` triggers experience 5–15 min queue jitter; starting at `09:15 IST` buffers the queue so the runner is active before the `09:30–09:35 IST` ORB window closes.
 4. **Why separate `Kronos/.venv`?** Keeps `torch` (~2 GB) isolated from the trading core; if `Kronos/.venv` is absent, `kronos_cone.py` degrades gracefully without blocking trades.
+
+## 4. Remaining Unimplemented / Ready-to-Utilize Components
+- **Ready in Sibling `market-lab/lab/` (Not Yet Ported to Live Loop):**
+  - Dynamic Nifty 500 + F&O **time-of-day RVOL Top-15 scanner** (`lab/bars.py` + `lab/features.py`) to replace the static 5-stock watchlist.
+  - **2-year 60m / 1d walk-forward validation** (`lab/adaptive.py` + `core/metrics.py` DSR >= 0.95) across full NSE market regimes.
+  - **`ATR(14)` / `NR7` / `be2` / Chandelier `trail` exits** (`lab/strategies.py` + `lab/engine.py`).
+  - **Pre-shifted Nifty + India VIX regime gate** (`lab/regime.py`).
+- **Phase 3–4 Live Infrastructure (Pending ≥20 Paper Trades):**
+  - Angel One **WebSocket v2** binary tick stream + `cancelOrder`/`modifyOrder` partial-fill timeout lifecycle + rate-limit bucket (`<= 9 req/s`).
+  - `nse-bhavcopy` **corporate-action halt** (`get_corporate_actions`) and **sector concentration cap**.

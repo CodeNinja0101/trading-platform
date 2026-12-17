@@ -49,6 +49,16 @@ class TestPaperBroker(unittest.TestCase):
         self.assertEqual(broker.realized_pnl, (989.0 - 1000.0) * 10 + (2045.0 - 2000.0) * 5)
         self.assertLess(closed[0]["net_pnl"], closed[0]["pnl"])
 
+    def test_short_sell_bracket_and_exits(self):
+        broker = PaperBroker(initial_cash=50000.0)
+        o = broker.submit_bracket_order("cid-short", "SBIN.NS", 10, 800.0, 808.0, 784.0, side="SELL")
+        self.assertEqual(o["side"], "SELL")
+        closed = broker.check_exits({"SBIN.NS": 782.0})
+        self.assertEqual(len(closed), 1)
+        self.assertEqual(closed[0]["reason"], "EXIT_TARGET")
+        self.assertEqual(closed[0]["pnl"], 180.0)
+        self.assertEqual(broker.cash, 50180.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,25 +43,25 @@ def main() -> None:
     last_ts = x_ts.iloc[-1]
     y_ts = pd.Series([last_ts + pd.Timedelta(minutes=5 * (i + 1)) for i in range(horizon)])
 
-    pred_df = predictor.predict(
-        df=x_df,
-        x_timestamp=x_ts,
-        y_timestamp=y_ts,
+    n_samples = int(os.environ.get("KRONOS_SAMPLES", "10"))
+    pred_list = predictor.predict_batch(
+        df_list=[x_df] * n_samples,
+        x_timestamp_list=[x_ts] * n_samples,
+        y_timestamp_list=[y_ts] * n_samples,
         pred_len=horizon,
         T=1.0,
         top_p=0.9,
-        sample_count=3,
+        sample_count=1,
         verbose=False,
     )
-    end_close = float(pred_df["close"].iloc[-1])
-    highs = pred_df["high"].to_numpy(dtype=float)
-    lows = pred_df["low"].to_numpy(dtype=float)
+    terminal_closes = np.array([float(p["close"].iloc[-1]) for p in pred_list], dtype=float)
+    p10, p50, p90 = np.percentile(terminal_closes, [10, 50, 90])
     print(
         json.dumps(
             {
-                "p10": round(float(np.min(lows)), 2),
-                "p50": round(end_close, 2),
-                "p90": round(float(np.max(highs)), 2),
+                "p10": round(float(p10), 2),
+                "p50": round(float(p50), 2),
+                "p90": round(float(p90), 2),
             }
         )
     )

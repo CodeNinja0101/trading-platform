@@ -21,6 +21,8 @@
   "stale_quote_seconds": 10,
   "circuit_buffer_pct": 1.5,
   "max_trigger_age_bars": 1,
+  "min_rvol": 1.5,
+  "allow_short_mis": true,
   "paper": true,
   "enable_live_trading": false,
   "broker": "paper",
