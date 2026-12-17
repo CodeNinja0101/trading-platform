@@ -32,8 +32,10 @@ flowchart LR
 - **Ready in Sibling `market-lab/lab/` (Not Yet Ported to Live Loop):**
   - Dynamic Nifty 500 + F&O **time-of-day RVOL Top-15 scanner** (`lab/bars.py` + `lab/features.py`) to replace the static 5-stock watchlist.
   - **2-year 60m / 1d walk-forward validation** (`lab/adaptive.py` + `core/metrics.py` DSR >= 0.95) across full NSE market regimes.
-  - **`ATR(14)` / `NR7` / `be2` / Chandelier `trail` exits** (`lab/strategies.py` + `lab/engine.py`).
-  - **Pre-shifted Nifty + India VIX regime gate** (`lab/regime.py`).
-- **Phase 3–4 Live Infrastructure (Pending ≥20 Paper Trades):**
+- **Implemented in Current Release (`core/regime.py`, `adapters/universe_scanner.py`, `backtest/nse_2y_validation.py`):**
+  - **Dynamic Nifty 500 Top-15 RVOL Scanner** (`adapters/universe_scanner.py` + `engine/paper_loop.py` `scanner_fn`).
+  - **`ATR(14)` stop sizing, `NR7` compression filter, `be2` (+1R breakeven) / trailing stops, and causal Nifty + India VIX regime gate** (`core/regime.py`, `adapters/paper_broker.py`, `engine/orb_runner.py`).
+  - **2-Year Historical Nifty 500 Validation + 1,000-iter Monte Carlo** (`backtest/nse_2y_validation.py`): Empirical 2Y `60m` test across 90 Nifty 500 stocks confirmed that 1-hour OR (`09:15–10:15`) loses edge (`PF 0.70–0.75`, `DSR 0.0001`), proving 2-year **5-minute** candles (e.g., via Angel One `getCandleData` historical API) are required to validate the 15-min ORB (`09:15–09:30`) to `DSR >= 0.95` before enabling `ENABLE_LIVE_TRADING`.
+- **Phase 3–4 Live Infrastructure (Pending ≥20 Paper Trades & 2Y 5m DSR >= 0.95):**
   - Angel One **WebSocket v2** binary tick stream + `cancelOrder`/`modifyOrder` partial-fill timeout lifecycle + rate-limit bucket (`<= 9 req/s`).
   - `nse-bhavcopy` **corporate-action halt** (`get_corporate_actions`) and **sector concentration cap**.

@@ -31,6 +31,8 @@ class PaperBroker:
         fill_qty: Optional[int] = None,
         now_utc: Optional[datetime] = None,
         side: str = "BUY",
+        be2_enabled: bool = False,
+        trail_r: float = 0.0,
     ) -> Dict[str, Any]:
         """Submit an idempotent bracket order; supports partial fills with dynamic SL/target qty."""
         if client_order_id in self.orders:
@@ -60,6 +62,7 @@ class PaperBroker:
             total_qty = filled
             avg = entry_price
 
+        risk_ps = round(abs(avg - stop), 4)
         self.positions[symbol] = {
             "symbol": symbol,
             "side": s,
@@ -67,6 +70,10 @@ class PaperBroker:
             "avg_price": avg,
             "stop": stop,
             "target": target,
+            "initial_risk": risk_ps,
+            "be2_enabled": bool(be2_enabled),
+            "be2_armed": False,
+            "trail_r": float(trail_r),
             "stop_qty": total_qty,
             "target_qty": total_qty,
         }
@@ -157,6 +164,25 @@ class PaperBroker:
             if ltp is None:
                 continue
             side = pos.get("side", "BUY")
+            # Breakeven (+1R) & optional trailing stop update before checking exit
+            risk_ps = float(pos.get("initial_risk", 0.0))
+            if risk_ps > 0 and pos.get("be2_enabled"):
+                avg_p = float(pos["avg_price"])
+                if side == "BUY":
+                    if ltp >= avg_p + risk_ps and pos["stop"] < avg_p:
+                        pos["stop"] = avg_p
+                        pos["be2_armed"] = True
+                    trail_r = float(pos.get("trail_r", 0.0))
+                    if trail_r > 0 and ltp > avg_p + risk_ps:
+                        pos["stop"] = max(pos["stop"], round(ltp - trail_r * risk_ps, 2))
+                else:
+                    if ltp <= avg_p - risk_ps and pos["stop"] > avg_p:
+                        pos["stop"] = avg_p
+                        pos["be2_armed"] = True
+                    trail_r = float(pos.get("trail_r", 0.0))
+                    if trail_r > 0 and ltp < avg_p - risk_ps:
+                        pos["stop"] = min(pos["stop"], round(ltp + trail_r * risk_ps, 2))
+
             hit_stop = (ltp >= pos["stop"]) if side == "SELL" else (ltp <= pos["stop"])
             hit_target = (ltp <= pos["target"]) if side == "SELL" else (ltp >= pos["target"])
             if hit_stop:
