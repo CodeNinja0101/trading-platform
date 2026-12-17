@@ -2,113 +2,230 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Indian Trading Platform — Paper Risk &amp; ORB Console</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Indian Trading Platform — Pro Paper &amp; Risk Console</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
-    .wrap { max-width: 1020px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #065f46; color: #6ee7b7; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 20px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
-    .label { font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
-    .val { font-size: 20px; font-weight: 700; }
-    .row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
-    input { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px 10px; font-size: 14px; }
-    input.wide { flex: 1; min-width: 280px; }
-    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
-    button.sec { background: #334155; }
-    button.danger { background: #b91c1c; }
-    pre { background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; max-height: 260px; }
+    :root {
+      --bg: #070b14; --panel: #0f172a; --panel-2: #162033; --border: #1e293b;
+      --text: #f1f5f9; --muted: #94a3b8; --green: #10b981; --green-bg: rgba(16,185,129,.14);
+      --red: #ef4444; --red-bg: rgba(239,68,68,.14); --amber: #f59e0b; --amber-bg: rgba(245,158,11,.14);
+      --blue: #3b82f6; --blue-bg: rgba(59,130,246,.14);
+    }
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    .pill.safe { background: var(--green-bg); border-color: rgba(16,185,129,.35); color: #34d399; }
+    .pill.warn { background: var(--amber-bg); border-color: rgba(245,158,11,.35); color: #fbbf24; }
+    .pill.bad { background: var(--red-bg); border-color: rgba(239,68,68,.35); color: #f87171; }
+    .pill.info { background: var(--blue-bg); border-color: rgba(59,130,246,.35); color: #60a5fa; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+    .kpi .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi .s { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .bar { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width .3s; }
+    .grid2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+    .card-hd h3 { margin: 0; font-size: 14px; font-weight: 600; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input { background: var(--bg); color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 8px 11px; font-size: 13px; outline: none; }
+    input:focus { border-color: var(--blue); }
+    input.wide { flex: 1; min-width: 240px; }
+    button { background: var(--blue); color: #fff; border: none; border-radius: 8px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+    button:hover { opacity: 0.9; }
+    button.green { background: #059669; }
+    button.red { background: #dc2626; }
+    button.sec { background: var(--panel-2); border: 1px solid #334155; color: var(--text); padding: 6px 10px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    td { padding: 9px 10px; border-bottom: 1px solid rgba(30,41,59,.6); vertical-align: middle; font-variant-numeric: tabular-nums; }
+    tr:last-child td { border-bottom: none; }
+    .pos { color: #34d399; font-weight: 600; }
+    .neg { color: #f87171; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 14px 4px; text-align: center; }
+    .result-box { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="header">
-      <h2>Indian Trading Platform (NSE/BSE)</h2>
-      <div class="row" style="margin-bottom:0">
-        <span id="niftyBadge" class="badge" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">Nifty 50: --</span>
-        <span id="vixBadge" class="badge" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">India VIX: --</span>
-        <span id="modeBadge" class="badge">PAPER MODE</span>
+    <div class="topbar">
+      <div class="brand">
+        <div>
+          <h1>Indian Trading Platform <span class="sub">NSE / BSE · ORB &amp; Risk Engine</span></h1>
+          <div class="sub" id="clockLine">IST Session: 09:15 – 15:30 · Auto-refresh 10s</div>
+        </div>
+      </div>
+      <div class="pills">
+        <span id="niftyBadge" class="pill">Nifty 50: --</span>
+        <span id="vixBadge" class="pill">India VIX: --</span>
+        <span id="modeBadge" class="pill safe">PAPER (LIVE LOCKED)</span>
       </div>
     </div>
 
-    <div class="grid" id="metrics"></div>
+    <div class="kpis" id="metrics"></div>
 
-    <div class="card">
-      <div class="label">5-Min Paper Loop &amp; Watchlist (09:30–15:15 IST Auto-Flatten)</div>
-      <div class="row">
-        <input id="watchlist" class="wide" value="RELIANCE.NS, TCS.NS, LT.NS, INFY.NS, HDFCBANK.NS" />
-        <button onclick="startLoop()">Start Paper Loop</button>
-        <button class="danger" onclick="stopLoop()">Stop Loop</button>
-        <span id="loopState" class="badge" style="background:#334155;color:#cbd5e1;">IDLE</span>
+    <div class="grid2">
+      <div class="card" style="margin-bottom:0">
+        <div class="card-hd">
+          <h3>5-Min ORB Watchlist &amp; Live Signals</h3>
+          <span id="loopState" class="pill">IDLE</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <input id="watchlist" class="wide" value="RELIANCE.NS, TCS.NS, LT.NS, INFY.NS, HDFCBANK.NS" />
+          <button onclick="startLoop()">Start Loop</button>
+          <button class="red" onclick="stopLoop()">Stop</button>
+        </div>
+        <div id="loopTableWrap"><div class="empty">Loop idle. Click <b>Start Loop</b> to monitor 5-minute bar closes.</div></div>
       </div>
-      <pre id="loopOut">Loop is idle. Click "Start Paper Loop" to evaluate the watchlist every 5 minutes.</pre>
-    </div>
 
-    <div class="card">
-      <div class="label">Single-Symbol Live Paper ORB Dry-Run &amp; Test Trade (No Real Orders)</div>
-      <div class="row">
-        <input id="sym" value="NESTLEIND.NS" placeholder="e.g. RELIANCE.NS" />
-        <button onclick="runDry('')">Run ORB Check</button>
-        <button style="background:#059669;" onclick="placePaperBuy()">Place Paper Test Trade</button>
-        <button class="danger" onclick="flattenPaper()">Flatten Open</button>
-        <button class="sec" onclick="runDry('LT.NS')">LT.NS</button>
-        <button class="sec" onclick="runDry('RELIANCE.NS')">RELIANCE.NS</button>
-        <button class="sec" onclick="runDry('TCS.NS')">TCS.NS</button>
+      <div class="card" style="margin-bottom:0">
+        <div class="card-hd">
+          <h3>Single-Symbol Check &amp; Paper Execution</h3>
+          <div class="row">
+            <button class="sec" onclick="runDry('RELIANCE.NS')">RELIANCE</button>
+            <button class="sec" onclick="runDry('LT.NS')">LT</button>
+            <button class="sec" onclick="runDry('TCS.NS')">TCS</button>
+          </div>
+        </div>
+        <div class="row">
+          <input id="sym" value="NESTLEIND.NS" placeholder="e.g. RELIANCE.NS" style="flex:1;min-width:140px;" />
+          <button onclick="runDry('')">Check ORB</button>
+          <button class="green" onclick="placePaperBuy()">Paper Buy</button>
+          <button class="red" onclick="flattenPaper()">Flatten</button>
+        </div>
+        <div id="dryOut" class="result-box"><span class="sub">Run <b>Check ORB</b> to evaluate guards &amp; net R:R, or <b>Paper Buy</b> to simulate a live bracket order.</span></div>
       </div>
-      <pre id="dryOut">Click "Place Paper Test Trade" to test a live-price paper bracket order right now, or "Run ORB Check".</pre>
     </div>
 
     <div class="card">
-      <div class="label">Open Paper Positions (Live Mark-to-Market)</div>
-      <pre id="posOut">No open paper positions.</pre>
+      <div class="card-hd">
+        <h3>Open Paper Positions (Live Mark-to-Market)</h3>
+        <span class="sub" id="posCount">0 open</span>
+      </div>
+      <div id="posWrap"><div class="empty">No open paper positions.</div></div>
     </div>
 
     <div class="card">
-      <div class="label">Immutable JSONL Audit Tail (Today IST)</div>
-      <pre id="auditOut">Loading...</pre>
+      <div class="card-hd">
+        <h3>Immutable JSONL Audit Trail (Today IST)</h3>
+        <span class="sub" id="auditCount">0 events</span>
+      </div>
+      <div id="auditWrap"><div class="empty">No audit events recorded today yet.</div></div>
     </div>
   </div>
 
   <script>
+    function badgeClass(s) {
+      const u = String(s || '').toUpperCase();
+      if (u === 'PASS' || u === 'ENTER' || u === 'ORDER_FILL' || u === 'EXIT_TARGET') return 'safe';
+      if (u === 'BLOCK' || u === 'EXIT_STOP' || u === 'ERROR' || u === 'LOOP_ERROR') return 'bad';
+      if (u === 'HOLD' || u === 'FLATTEN' || u === 'FLATTENED') return 'info';
+      return 'warn';
+    }
+
+    function fmtPnl(v) {
+      const n = Number(v || 0);
+      const cls = n > 0 ? 'pos' : (n < 0 ? 'neg' : '');
+      const sign = n > 0 ? '+' : '';
+      return `<span class="${cls}">${sign}₹${n.toLocaleString('en-IN', {maximumFractionDigits: 2})}</span>`;
+    }
+
     async function loadStatus() {
       const r = await fetch('/api/status');
       const d = await r.json();
       document.getElementById('modeBadge').textContent = d.mode + (d.enable_live_trading ? ' (LIVE UNLOCKED)' : ' (LIVE LOCKED)');
       const c = d.config, day = d.daily, lp = d.loop || {};
-      const cards = [
-        ['Budget', '₹' + c.budget.toLocaleString('en-IN')],
-        ['Trades Today', `${day.trades_today} / ${c.max_trades_per_day}`],
-        ['Open Risk', `₹${day.open_risk_inr} / ₹${c.max_daily_loss_inr}`],
-        ['Realized P&L', `₹${day.realized_pnl} (Net ₹${day.net_realized_pnl ?? day.realized_pnl})`],
-        ['Unrealized P&L', `₹${d.unrealized_pnl || 0}`],
-        ['IST Window', `${c.no_entries_before}–${c.no_entries_after} (Flat ${c.flat_by})`]
-      ];
-      document.getElementById('metrics').innerHTML = cards.map(
-        ([k, v]) => `<div class="card" style="margin-bottom:0"><div class="label">${k}</div><div class="val">${v}</div></div>`
-      ).join('');
+      const riskPct = Math.min(100, Math.round((Number(day.open_risk_inr || 0) / Number(c.max_daily_loss_inr || 1500)) * 100));
+      const tradePct = Math.min(100, Math.round((Number(day.trades_today || 0) / Number(c.max_trades_per_day || 3)) * 100));
+
+      document.getElementById('metrics').innerHTML = `
+        <div class="kpi"><div class="k">Capital (Small-Step)</div><div class="v">₹${c.budget.toLocaleString('en-IN')}</div><div class="s">Max Order ₹${c.max_order_inr.toLocaleString('en-IN')} · Min Net R:R ${c.min_reward_risk_net}</div></div>
+        <div class="kpi"><div class="k">Trades Today</div><div class="v">${day.trades_today} / ${c.max_trades_per_day}</div><div class="bar"><div style="width:${tradePct}%"></div></div></div>
+        <div class="kpi"><div class="k">Daily Risk Budget</div><div class="v">₹${day.open_risk_inr} <span class="sub">/ ₹${c.max_daily_loss_inr}</span></div><div class="bar"><div style="width:${riskPct}%"></div></div></div>
+        <div class="kpi"><div class="k">Realized P&amp;L</div><div class="v">${fmtPnl(day.realized_pnl)}</div><div class="s">Net after MIS fees: ${fmtPnl(day.net_realized_pnl ?? day.realized_pnl)}</div></div>
+        <div class="kpi"><div class="k">Unrealized MTM</div><div class="v">${fmtPnl(d.unrealized_pnl || 0)}</div><div class="s">Window ${c.no_entries_before}–${c.no_entries_after} · Flat ${c.flat_by} IST</div></div>
+      `;
+
       const ls = document.getElementById('loopState');
       ls.textContent = lp.running ? 'RUNNING' : 'IDLE';
-      ls.style.background = lp.running ? '#065f46' : '#334155';
-      ls.style.color = lp.running ? '#6ee7b7' : '#cbd5e1';
-      if (lp.last_events && lp.last_events.length) {
-        document.getElementById('loopOut').textContent = JSON.stringify(lp.last_events, null, 2);
+      ls.className = 'pill ' + (lp.running ? 'safe' : '');
+
+      const evs = lp.last_events || [];
+      if (evs.length) {
+        document.getElementById('loopTableWrap').innerHTML = `<table><thead><tr><th>Time</th><th>Symbol</th><th>Decision</th><th>Reason</th></tr></thead><tbody>` +
+          evs.slice(0, 8).map(e => `<tr><td class="mono">${e.time || '--'}</td><td><b>${e.symbol || '--'}</b></td><td><span class="pill ${badgeClass(e.decision || e.status)}">${e.decision || e.status || e.event}</span></td><td class="sub">${e.reason || (e.pnl != null ? 'PnL ₹' + e.pnl : 'OK')}</td></tr>`).join('') +
+          `</tbody></table>`;
       }
-      document.getElementById('posOut').textContent = (d.open_positions && d.open_positions.length)
-        ? JSON.stringify(d.open_positions, null, 2)
-        : 'No open paper positions.';
-      document.getElementById('auditOut').textContent = d.audit_tail.length
-        ? JSON.stringify(d.audit_tail, null, 2)
-        : 'No audit events recorded today yet.';
+
+      const pos = d.open_positions || [];
+      document.getElementById('posCount').textContent = `${pos.length} open`;
+      document.getElementById('posWrap').innerHTML = pos.length
+        ? `<table><thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Live LTP</th><th>Stop</th><th>Target</th><th>Unrealized P&amp;L</th></tr></thead><tbody>` +
+          pos.map(p => `<tr><td><b>${p.symbol}</b></td><td>${p.qty}</td><td>₹${p.avg_price}</td><td>₹${Number(p.ltp).toFixed(2)}</td><td class="neg">₹${p.stop}</td><td class="pos">₹${p.target}</td><td>${fmtPnl(p.unrealized_pnl)}</td></tr>`).join('') +
+          `</tbody></table>`
+        : `<div class="empty">No open paper positions.</div>`;
+
+      const aud = d.audit_tail || [];
+      document.getElementById('auditCount').textContent = `${aud.length} recent events`;
+      document.getElementById('auditWrap').innerHTML = aud.length
+        ? `<table><thead><tr><th>Time (IST)</th><th>Event</th><th>Symbol</th><th>Details</th></tr></thead><tbody>` +
+          aud.slice(0, 12).map(a => {
+            const t = (a.ist || '').slice(11, 19);
+            const pl = a.payload || {};
+            const det = pl.reason || (pl.entry_price ? `Qty ${pl.qty} @ ₹${pl.entry_price} (SL ₹${pl.stop}, TGT ₹${pl.target})` : (pl.pnl != null ? `Exit ₹${pl.exit_price} · PnL ₹${pl.pnl}` : JSON.stringify(pl)));
+            return `<tr><td class="mono">${t}</td><td><span class="pill ${badgeClass(a.event)}">${a.event}</span></td><td><b>${pl.symbol || '--'}</b></td><td class="sub">${det}</td></tr>`;
+          }).join('') + `</tbody></table>`
+        : `<div class="empty">No audit events recorded today yet.</div>`;
+    }
+
+    async function loadMarket() {
+      try {
+        const r = await fetch('/api/market');
+        const m = await r.json();
+        if (m.nifty50 && m.nifty50.price) {
+          const s = m.nifty50.change_pct >= 0 ? '+' : '';
+          const el = document.getElementById('niftyBadge');
+          el.textContent = `Nifty 50: ${m.nifty50.price.toLocaleString('en-IN')} (${s}${m.nifty50.change_pct}%)`;
+          el.className = 'pill ' + (m.nifty50.change_pct >= 0 ? 'safe' : 'bad');
+        }
+        if (m.india_vix && m.india_vix.price) {
+          const s = m.india_vix.change_pct >= 0 ? '+' : '';
+          document.getElementById('vixBadge').textContent = `India VIX: ${m.india_vix.price} (${s}${m.india_vix.change_pct}%)`;
+        }
+      } catch (e) {}
+    }
+
+    function renderDryResult(d) {
+      const box = document.getElementById('dryOut');
+      const st = d.status || 'INFO';
+      let html = `<div class="row" style="justify-content:space-between;margin-bottom:6px;"><b>${d.symbol || (d.order && d.order.symbol) || ''}</b><span class="pill ${badgeClass(st)}">${st}</span></div>`;
+      if (d.order) {
+        html += `<div>Qty <b>${d.order.qty}</b> @ <b>₹${d.order.entry_price}</b> · Stop <span class="neg">₹${d.order.stop}</span> · Target <span class="pos">₹${d.order.target}</span></div>`;
+      }
+      if (d.net_rr) {
+        html += `<div class="sub" style="margin-top:4px;">Net R:R: <b>${d.net_rr.net_rr}</b> (Net Reward ₹${d.net_rr.net_reward} / Net Risk ₹${d.net_rr.net_risk})</div>`;
+      }
+      if (d.reason) {
+        html += `<div class="sub" style="margin-top:4px;">${d.reason}</div>`;
+      }
+      if (d.closed) {
+        html += `<div class="sub" style="margin-top:4px;">Closed ${d.closed.length} position(s).</div>`;
+      }
+      box.innerHTML = html;
     }
 
     async function startLoop() {
-      const syms = document.getElementById('watchlist').value;
-      await fetch('/api/loop/start', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({symbols: syms})
-      });
+      await fetch('/api/loop/start', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({symbols: document.getElementById('watchlist').value}) });
       setTimeout(loadStatus, 600);
     }
 
@@ -119,49 +236,25 @@
 
     async function placePaperBuy() {
       const sym = document.getElementById('sym').value;
-      document.getElementById('dryOut').textContent = 'Placing paper test trade for ' + sym + '...';
-      const r = await fetch('/api/paper/buy', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({symbol: sym})
-      });
-      document.getElementById('dryOut').textContent = JSON.stringify(await r.json(), null, 2);
+      document.getElementById('dryOut').innerHTML = `<span class="sub">Placing paper bracket order for ${sym}...</span>`;
+      const r = await fetch('/api/paper/buy', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({symbol: sym}) });
+      renderDryResult(await r.json());
       loadStatus();
     }
 
     async function flattenPaper() {
       const r = await fetch('/api/paper/flatten', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
-      document.getElementById('dryOut').textContent = JSON.stringify(await r.json(), null, 2);
+      renderDryResult(await r.json());
       loadStatus();
     }
 
     async function runDry(preset) {
       if (preset) document.getElementById('sym').value = preset;
       const sym = document.getElementById('sym').value;
-      document.getElementById('dryOut').textContent = 'Checking ' + sym + '...';
-      const r = await fetch('/api/dryrun', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({symbol: sym})
-      });
-      const d = await r.json();
-      document.getElementById('dryOut').textContent = JSON.stringify(d, null, 2);
+      document.getElementById('dryOut').innerHTML = `<span class="sub">Checking ${sym}...</span>`;
+      const r = await fetch('/api/dryrun', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({symbol: sym}) });
+      renderDryResult(await r.json());
       loadStatus();
-    }
-
-    async function loadMarket() {
-      try {
-        const r = await fetch('/api/market');
-        const m = await r.json();
-        if (m.nifty50 && m.nifty50.price) {
-          const sign = m.nifty50.change_pct >= 0 ? '+' : '';
-          document.getElementById('niftyBadge').textContent = `Nifty 50: ${m.nifty50.price.toLocaleString('en-IN')} (${sign}${m.nifty50.change_pct}%)`;
-        }
-        if (m.india_vix && m.india_vix.price) {
-          const sign = m.india_vix.change_pct >= 0 ? '+' : '';
-          document.getElementById('vixBadge').textContent = `India VIX: ${m.india_vix.price} (${sign}${m.india_vix.change_pct}%)`;
-        }
-      } catch (e) {}
     }
 
     loadStatus();
