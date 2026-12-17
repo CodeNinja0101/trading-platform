@@ -4,7 +4,7 @@ import json
 import os
 import threading
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -110,22 +110,36 @@ class LoopManager:
 
                 def _wrapped_run() -> None:
                     while not self._stop_event.is_set():
-                        ev = run_paper_loop(
-                            self.symbols,
-                            cfg,
-                            _fetch,
-                            broker,
-                            ds,
-                            audit=audit,
-                            sleep_fn=_sleep,
-                            poll_seconds=poll_seconds,
-                            max_iterations=1,
-                        )
-                        self.last_events = (ev + self.last_events)[:25]
-                        if any(e.get("event") == "FLATTENED" for e in ev):
-                            break
-                        if self._stop_event.is_set():
-                            break
+                        try:
+                            ev = run_paper_loop(
+                                self.symbols,
+                                cfg,
+                                _fetch,
+                                broker,
+                                ds,
+                                audit=audit,
+                                sleep_fn=lambda _: None,
+                                poll_seconds=0.0,
+                                max_iterations=1,
+                            )
+                            self.last_events = (ev + self.last_events)[:25]
+                            if any(e.get("event") == "FLATTENED" for e in ev):
+                                break
+                        except Exception as exc:
+                            err_ev = {"time": datetime.now(timezone.utc).strftime("%H:%M"), "status": "LOOP_ERROR", "reason": str(exc)}
+                            self.last_events = ([err_ev] + self.last_events)[:25]
+                            try:
+                                audit.log("LOOP_ERROR", {"error": str(exc)})
+                            except Exception:
+                                pass
+                        # Align to next 5-minute bar close + 2s (or custom poll_seconds)
+                        if poll_seconds == 300.0:
+                            now_s = datetime.now(timezone.utc)
+                            rem = 300 - ((now_s.minute % 5) * 60 + now_s.second) + 2
+                            wait_s = rem if rem > 5 else rem + 300
+                        else:
+                            wait_s = poll_seconds
+                        self._stop_event.wait(timeout=wait_s)
 
                 _wrapped_run()
 

@@ -2,8 +2,8 @@ name: NSE Paper ORB Runner
 
 on:
   schedule:
-    # 03:55 UTC = 09:25 IST (Mon-Fri, NSE market days)
-    - cron: "55 3 * * 1-5"
+    # 03:45 UTC = 09:15 IST (15-min buffer ahead of 09:30 ORB close for GitHub cron queue jitter)
+    - cron: "45 3 * * 1-5"
   workflow_dispatch:
     inputs:
       once:
