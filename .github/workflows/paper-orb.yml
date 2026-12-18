@@ -11,6 +11,10 @@ on:
         required: false
         default: "false"
 
+concurrency:
+  group: paper-orb-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -33,6 +37,10 @@ jobs:
       - name: Run Paper ORB Loop (09:25-15:15 IST)
         env:
           ENABLE_LIVE_TRADING: "false"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NOTIFY_WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
         run: |
           if [ "${{ github.event.inputs.once }}" = "true" ]; then
             python -m engine.cloud_runner --once

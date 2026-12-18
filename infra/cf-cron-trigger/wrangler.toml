@@ -1,0 +1,12 @@
+name = "nse-paper-orb-cron"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["45 3 * * 1-5"]
+
+[vars]
+GITHUB_OWNER = "CodeNinja0101"
+GITHUB_REPO = "trading-platform"
+WORKFLOW_FILE = "paper-orb.yml"
+GITHUB_REF = "main"

@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.charges import calculate_intraday_charges
+from core.notifier import notify_trade_event
 
 
 class BrokerError(Exception):
@@ -96,6 +97,7 @@ class PaperBroker:
 
         if self.audit:
             self.audit.log("ORDER_FILL", order, now_utc=now_utc)
+        notify_trade_event("ORDER_FILL", order)
         return dict(order)
 
     def reconcile(self, local_positions: Dict[str, int]) -> Tuple[bool, List[str]]:
@@ -150,6 +152,7 @@ class PaperBroker:
         }
         if self.audit:
             self.audit.log(reason, rec, now_utc=now_utc)
+        notify_trade_event(reason, rec)
         return rec
 
     def check_exits(
