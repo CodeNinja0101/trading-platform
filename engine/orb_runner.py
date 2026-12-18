@@ -244,9 +244,12 @@ def evaluate_and_execute_orb(
         trail_r=float(cfg.get("trail_r", 0.0)),
     )
     if not order.get("duplicate"):
-        local_positions[sym] = local_positions.get(sym, 0) + order["fill_qty"]
         if daily_state is not None:
             daily_state.record_entry(sym, order["fill_qty"], rr["net_risk"])
+            if local_positions is not daily_state.data["positions"]:
+                local_positions[sym] = local_positions.get(sym, 0) + order["fill_qty"]
+        else:
+            local_positions[sym] = local_positions.get(sym, 0) + order["fill_qty"]
 
     return {
         "status": "PASS",
