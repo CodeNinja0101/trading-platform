@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import threading
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -256,7 +257,14 @@ def make_handler(
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
-            req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            try:
+                raw_body = self.rfile.read(length).decode("utf-8") or "{}"
+                req = json.loads(raw_body)
+                if not isinstance(req, dict):
+                    raise ValueError("JSON body must be an object")
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                self._send_json(400, {"status": "ERROR", "reason": "invalid JSON body"})
+                return
 
             if parsed.path == "/api/loop/start":
                 raw_syms = req.get("symbols") or loop_mgr.symbols
@@ -271,7 +279,11 @@ def make_handler(
                 return
 
             if parsed.path == "/api/paper/buy":
-                sym = normalize_ticker(str(req.get("symbol") or "NESTLEIND.NS"))
+                raw_sym = str(req.get("symbol") or "NESTLEIND.NS").strip().upper()
+                if not re.fullmatch(r"[A-Z0-9._&-]{1,24}", raw_sym):
+                    self._send_json(400, {"status": "ERROR", "reason": "invalid symbol"})
+                    return
+                sym = normalize_ticker(raw_sym)
                 try:
                     cfg = load_config(config_path)
                     audit = AuditLogger(log_dir=log_dir)
@@ -326,6 +338,9 @@ def make_handler(
                 return
 
             sym = str(req.get("symbol") or "RELIANCE.NS").strip().upper()
+            if not re.fullmatch(r"[A-Z0-9._&-]{1,24}", sym):
+                self._send_json(400, {"status": "ERROR", "reason": "invalid symbol"})
+                return
             try:
                 cfg = load_config(config_path)
                 audit = AuditLogger(log_dir=log_dir)

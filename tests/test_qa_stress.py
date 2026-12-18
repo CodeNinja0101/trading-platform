@@ -12,6 +12,7 @@ from core.notifier import notify_trade_event
 from core.state import DailyState
 from engine.orb_runner import evaluate_and_execute_orb
 from engine.paper_loop import run_paper_loop
+from web.dashboard import make_handler
 
 
 class TestQAStressAndEdgeCases(unittest.TestCase):
@@ -148,6 +149,59 @@ class TestQAStressAndEdgeCases(unittest.TestCase):
             self.assertEqual(broker.positions, {})
             self.assertTrue(any(e.get("decision") == "ERROR" and e.get("symbol") == "BAD.NS" for e in events))
             self.assertTrue(any(e.get("event") == "FLATTENED" for e in events))
+
+    def test_corrupt_state_recovery_and_concurrent_save(self) -> None:
+        """Corrupt DailyState JSON must recover cleanly, and concurrent save() must not collide."""
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "daily-2026-12-18.json")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{broken json")
+            ds = DailyState(state_dir=tmp, date_str="2026-12-18")
+            self.assertEqual(ds.data["trades_today"], 0)
+            errs = []
+
+            def _save():
+                for _ in range(15):
+                    try:
+                        ds.save()
+                    except Exception as exc:
+                        errs.append(exc)
+
+            threads = [threading.Thread(target=_save) for _ in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(errs, [])
+
+    def test_dashboard_rejects_bad_json_and_xss_symbol(self) -> None:
+        """POST /api/dryrun must return HTTP 400 on malformed JSON or XSS/invalid symbol."""
+        import json
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+
+        handler = make_handler(fetch_fn=lambda s: ([], {"ltp": 100.0, "ts_utc": 0}))
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            for payload in (b"{bad json", json.dumps({"symbol": "<script>alert(1)</script>"}).encode()):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/dryrun",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

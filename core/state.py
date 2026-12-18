@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -23,14 +24,18 @@ class DailyState:
         self.state_dir = state_dir
         self.date_str = date_str or ist_date_str()
         self.path = os.path.join(self.state_dir, f"daily-{self.date_str}.json")
+        self._lock = threading.Lock()
         self.data: Dict[str, Any] = self._load()
 
     def _load(self) -> Dict[str, Any]:
         if os.path.exists(self.path):
-            with open(self.path, "r", encoding="utf-8") as f:
-                doc = json.load(f)
-            if doc.get("date") == self.date_str:
-                return doc
+            try:
+                with open(self.path, "r", encoding="utf-8") as f:
+                    doc = json.load(f)
+                if isinstance(doc, dict) and doc.get("date") == self.date_str:
+                    return doc
+            except (json.JSONDecodeError, ValueError, OSError):
+                pass
         return {
             "date": self.date_str,
             "trades_today": 0,
@@ -40,12 +45,13 @@ class DailyState:
         }
 
     def save(self) -> None:
-        os.makedirs(self.state_dir, exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
-            f.write("\n")
-        os.replace(tmp, self.path)
+        with self._lock:
+            os.makedirs(self.state_dir, exist_ok=True)
+            tmp = f"{self.path}.{threading.get_ident()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, indent=2)
+                f.write("\n")
+            os.replace(tmp, self.path)
 
     def can_take_trade(self, new_trade_risk_inr: float, max_trades: int, max_daily_loss_inr: float) -> tuple[bool, str]:
         if self.data["trades_today"] >= max_trades:
