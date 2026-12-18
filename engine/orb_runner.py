@@ -65,7 +65,8 @@ def evaluate_and_execute_orb(
     # 2. Session window & auto-flatten guard
     hhmm = _ist_hhmm(now_utc)
     if hhmm >= cfg["flat_by"]:
-        flattened = broker.flatten_all({sym: quote["ltp"]}, now_utc=now_utc) if sym in broker.positions else []
+        rec = broker.close_symbol(sym, quote["ltp"], reason="FLATTEN", now_utc=now_utc) if sym in broker.positions else None
+        flattened = [rec] if rec else []
         if daily_state is not None and flattened:
             daily_state.record_flatten(flattened)
         return {"status": "FLATTENED", "reason": f"past flat_by {cfg['flat_by']} IST", "closed": flattened}
@@ -204,7 +205,15 @@ def evaluate_and_execute_orb(
             audit.log("BLOCK", {"symbol": sym, **res}, now_utc=now_utc)
         return res
 
-    # 6b. Persistent daily trade count & daily max loss check
+    # 6b. Available cash check before order submission
+    order_notional = round(qty * entry, 2)
+    if order_notional > broker.cash + 1e-6:
+        res = {"status": "BLOCK", "reason": f"insufficient cash: need {order_notional:.2f}, have {broker.cash:.2f}"}
+        if audit:
+            audit.log("BLOCK", {"symbol": sym, **res}, now_utc=now_utc)
+        return res
+
+    # 6c. Persistent daily trade count & daily max loss check
     if daily_state is not None:
         ok_day, day_why = daily_state.can_take_trade(
             rr["net_risk"],
