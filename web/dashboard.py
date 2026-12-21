@@ -118,6 +118,9 @@ class LoopManager:
                 audit = AuditLogger(log_dir=self.log_dir)
                 ds = DailyState(state_dir=self.state_dir)
                 broker = PaperBroker(initial_cash=cfg["budget"], audit=audit)
+                for sym, pos in (ds.data.get("position_details") or {}).items():
+                    broker.positions[sym] = dict(pos)
+                    broker.cash = round(broker.cash - pos["qty"] * pos["avg_price"], 2)
 
                 def _fetch(sym: str, _now: datetime):
                     return self.fetch_fn(sym)
@@ -258,7 +261,8 @@ def make_handler(
                         ltp = float(q["ltp"])
                     except Exception:
                         pass
-                    upnl = round((ltp - pos["avg_price"]) * pos["qty"], 2)
+                    side = pos.get("side", "BUY")
+                    upnl = round(((pos["avg_price"] - ltp) if side == "SELL" else (ltp - pos["avg_price"])) * pos["qty"], 2)
                     total_unrealized = round(total_unrealized + upnl, 2)
                     live_pos.append({**pos, "symbol": sym, "ltp": ltp, "unrealized_pnl": upnl})
                 st["open_positions"] = live_pos

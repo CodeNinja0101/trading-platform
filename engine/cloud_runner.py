@@ -92,8 +92,12 @@ def _build_scanner_fn(fallback_symbols: List[str], cfg: Dict[str, Any]):
 
         pool = list(dict.fromkeys(fallback_symbols + LIQUID_NIFTY_POOL))
         ranked = select_top_rvol_symbols(pool, _stats, top_n=top_n, min_rvol=min_rvol)
-        cache["selected"] = [r["symbol"] for r in ranked] if ranked else list(fallback_symbols)
-        return cache["selected"]
+        if ranked:
+            cache["selected"] = [r["symbol"] for r in ranked]
+            return cache["selected"]
+        if hhmm >= "09:40":
+            cache["selected"] = list(fallback_symbols)
+        return list(fallback_symbols)
 
     return _scan
 

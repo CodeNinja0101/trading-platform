@@ -113,6 +113,43 @@ class TestProductionWiring(unittest.TestCase):
             self.assertTrue(any(e.get("event") == "FLATTENED" for e in events))
             self.assertEqual(ds.data["positions"], {})
 
+    def test_scanner_retries_before_0940_and_short_mtm_sign(self) -> None:
+        """Scanner must not cache fallback on empty 09:30 scan; dashboard must compute SELL MTM PnL."""
+        import threading
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from core.config import load_config
+        from core.state import DailyState, ist_date_str
+        from engine.cloud_runner import _build_scanner_fn
+        from web.dashboard import make_handler
+
+        cfg = load_config()
+        scan_fn = _build_scanner_fn(["FALLBACK.NS"], cfg)
+        t_0931 = datetime(2026, 12, 21, 4, 1, tzinfo=timezone.utc)
+        t_0935 = datetime(2026, 12, 21, 4, 5, tzinfo=timezone.utc)
+        with patch("engine.cloud_runner.fetch_yahoo_5m", return_value=([], {"ltp": 100.0})):
+            self.assertEqual(scan_fn(t_0931), ["FALLBACK.NS"])
+        with patch("engine.cloud_runner.fetch_yahoo_5m", side_effect=lambda s: ([], {"ltp": 500.0, "rvol": 3.0 if s == "TCS.NS" else 1.0})):
+            self.assertEqual(scan_fn(t_0935), ["TCS.NS"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ds = DailyState(state_dir=tmp, date_str=ist_date_str())
+            ds.data["position_details"] = {
+                "TCS.NS": {"symbol": "TCS.NS", "side": "SELL", "qty": 10, "avg_price": 2500.0, "stop": 2520.0, "target": 2460.0}
+            }
+            ds.save()
+            handler = make_handler(state_dir=tmp, log_dir=tmp, fetch_fn=lambda s: ([], {"ltp": 2480.0, "ts_utc": 0}))
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            port = srv.server_address[1]
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            try:
+                st = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5).read())
+                self.assertEqual(st["unrealized_pnl"], 200.0)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
