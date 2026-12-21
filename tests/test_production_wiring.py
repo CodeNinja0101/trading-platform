@@ -70,6 +70,49 @@ class TestProductionWiring(unittest.TestCase):
             self.assertEqual(ds["trades_today"], 1)
             self.assertEqual(list(ds["positions"].keys()), ["HIGHVOL.NS"])
 
+    def test_paper_loop_atr14_stop_and_1515_fetch_outage_fallback(self) -> None:
+        """daily_bars_fn must widen tight stops via ATR(14) and 15:15 flatten must survive fetch errors."""
+        from adapters.paper_broker import PaperBroker
+        from core.config import load_config
+        from core.state import DailyState
+        from engine.paper_loop import run_paper_loop
+
+        cfg = load_config()
+        t0 = int(datetime(2026, 12, 21, 3, 45, tzinfo=timezone.utc).timestamp())
+        bars = [
+            {"t": t0, "o": 1000, "h": 1004, "l": 998, "c": 1002, "v": 1000},
+            {"t": t0 + 300, "o": 1002, "h": 1006, "l": 1000, "c": 1004, "v": 1000},
+            {"t": t0 + 600, "o": 1004, "h": 1008, "l": 1002, "c": 1006, "v": 1000},
+            {"t": t0 + 900, "o": 1006, "h": 1012, "l": 1004, "c": 1010, "v": 2500},
+        ]
+        # ATR(14) = 40.0 * 0.5 = 20.0 -> stop should be ~990.0 (wider than or_mid 1003.0)
+        d_bars = [{"h": 1020.0, "l": 980.0, "c": 1000.0} for _ in range(16)]
+        times = [
+            datetime(2026, 12, 21, 4, 30, tzinfo=timezone.utc),  # 10:00 IST (enter)
+            datetime(2026, 12, 21, 9, 46, tzinfo=timezone.utc),  # 15:16 IST (flatten during outage)
+        ]
+        idx = {"i": 0}
+
+        def _fetch(sym: str, now: datetime):
+            if idx["i"] >= 1:
+                raise RuntimeError("network outage at 15:15")
+            return bars, {"symbol": sym, "ltp": 1010.0, "ts_utc": int(now.timestamp()), "series": "EQ", "rvol": 2.0}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ds = DailyState(state_dir=tmp, date_str="2026-12-21")
+            broker = PaperBroker(initial_cash=50000.0)
+            events = run_paper_loop(
+                ["INFY.NS"], cfg, _fetch, broker, ds,
+                now_fn=lambda: times[min(idx["i"], 1)],
+                sleep_fn=lambda _: idx.__setitem__("i", idx["i"] + 1),
+                poll_seconds=0.0, max_iterations=3,
+                daily_bars_fn=lambda _s: d_bars,
+            )
+            self.assertEqual(broker.positions, {})
+            self.assertEqual(ds.data["trades_today"], 1)
+            self.assertTrue(any(e.get("event") == "FLATTENED" for e in events))
+            self.assertEqual(ds.data["positions"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

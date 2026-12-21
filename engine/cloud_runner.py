@@ -22,16 +22,34 @@ LIQUID_NIFTY_POOL = [
     "LT.NS", "SBIN.NS", "AXISBANK.NS", "BHARTIARTL.NS", "ITC.NS",
     "KOTAKBANK.NS", "SUNPHARMA.NS", "TATASTEEL.NS", "MARUTI.NS", "TITAN.NS",
     "BAJFINANCE.NS", "HINDUNILVR.NS", "ASIANPAINT.NS", "WIPRO.NS", "HCLTECH.NS",
-    "TRENT.NS", "ZOMATO.NS", "TATAMOTORS.NS", "ADANIENT.NS", "POWERGRID.NS",
+    "TRENT.NS", "BEL.NS", "NTPC.NS", "ADANIENT.NS", "POWERGRID.NS",
 ]
 
 
-def _fetch_daily_closes(symbol: str) -> List[Dict[str, Any]]:
-    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=6mo&interval=1d"
+def _fetch_daily_ohlc(symbol: str, rng: str = "6mo") -> List[Dict[str, Any]]:
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range={rng}&interval=1d"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     doc = json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
-    closes = doc["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-    return [{"c": float(c)} for c in closes if c is not None]
+    q = doc["chart"]["result"][0]["indicators"]["quote"][0]
+    out: List[Dict[str, Any]] = []
+    for h, l, c in zip(q["high"], q["low"], q["close"]):
+        if None not in (h, l, c):
+            out.append({"h": float(h), "l": float(l), "c": float(c)})
+    return out
+
+
+def _build_daily_bars_fn():
+    cache: Dict[str, List[Dict[str, Any]]] = {}
+
+    def _get(sym: str) -> List[Dict[str, Any]]:
+        if sym not in cache:
+            try:
+                cache[sym] = _fetch_daily_ohlc(sym, rng="2mo")[:-1]
+            except Exception:
+                cache[sym] = []
+        return cache[sym]
+
+    return _get
 
 
 def _build_regime_fn():
@@ -41,8 +59,8 @@ def _build_regime_fn():
         if not cache["done"]:
             cache["done"] = True
             try:
-                nifty_d = _fetch_daily_closes("%5ENSEI")[:-1]
-                vix_d = _fetch_daily_closes("%5EINDIAVIX")[:-1]
+                nifty_d = _fetch_daily_ohlc("%5ENSEI")[:-1]
+                vix_d = _fetch_daily_ohlc("%5EINDIAVIX")[:-1]
                 cache["regime"] = compute_market_regime(nifty_d, vix_d)
             except Exception:
                 cache["regime"] = None
@@ -102,6 +120,7 @@ def run_cli(
     fetcher = fetch_fn or (lambda sym, _now: fetch_yahoo_5m(sym))
     scanner_fn = _build_scanner_fn(symbols, cfg) if (enable_scanner and fetch_fn is None) else None
     regime_fn = _build_regime_fn() if fetch_fn is None else None
+    daily_bars_fn = _build_daily_bars_fn() if fetch_fn is None else None
 
     events = run_paper_loop(
         symbols=symbols,
@@ -115,6 +134,7 @@ def run_cli(
         max_iterations=1 if once else 75,
         scanner_fn=scanner_fn,
         regime_fn=regime_fn,
+        daily_bars_fn=daily_bars_fn,
     )
     print(f"Completed {len(events)} evaluation(s). Realized PnL: ₹{ds.data['realized_pnl']} (Net ₹{ds.data.get('net_realized_pnl', ds.data['realized_pnl'])})")
     return 0

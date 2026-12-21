@@ -23,6 +23,7 @@ def run_paper_loop(
     max_iterations: int = 80,
     scanner_fn: Optional[Callable[[datetime], List[str]]] = None,
     regime_fn: Optional[Callable[[datetime], Optional[Dict[str, Any]]]] = None,
+    daily_bars_fn: Optional[Callable[[str], Optional[List[Dict[str, Any]]]]] = None,
 ) -> List[Dict[str, Any]]:
     """Run bar-close ORB evaluation across symbols until flat_by IST or max_iterations."""
     now_fn = now_fn or (lambda: datetime.now(timezone.utc))
@@ -37,9 +38,14 @@ def run_paper_loop(
         if hhmm >= cfg["flat_by"]:
             if broker.positions:
                 prices = {}
-                for sym in list(broker.positions):
-                    _, q = fetch_fn(sym, now_utc)
-                    prices[sym] = q["ltp"]
+                for sym, pos in list(broker.positions.items()):
+                    try:
+                        _, q = fetch_fn(sym, now_utc)
+                        prices[sym] = float(q["ltp"])
+                    except Exception as exc:
+                        prices[sym] = float(pos["avg_price"])
+                        if audit:
+                            audit.log("FETCH_ERROR", {"symbol": sym, "error": str(exc)}, now_utc=now_utc)
                 closed = broker.flatten_all(prices, now_utc=now_utc)
                 daily_state.record_flatten(closed)
                 events.append({"time": hhmm, "event": "FLATTENED", "closed": closed})
@@ -66,6 +72,7 @@ def run_paper_loop(
                 continue
             try:
                 bars, quote = fetch_fn(sym, now_utc)
+                d_bars = daily_bars_fn(sym) if daily_bars_fn is not None else None
                 res = evaluate_and_execute_orb(
                     sym,
                     bars,
@@ -76,6 +83,7 @@ def run_paper_loop(
                     now_utc,
                     audit=audit,
                     daily_state=daily_state,
+                    daily_bars=d_bars,
                     regime=regime,
                 )
             except Exception as exc:
