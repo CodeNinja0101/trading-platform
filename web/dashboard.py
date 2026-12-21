@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from adapters.paper_broker import PaperBroker
+from adapters.universe_scanner import compute_opening_rvol
 from core.audit import AuditLogger
 from core.charges import net_reward_risk
 from core.config import load_config
@@ -21,20 +22,35 @@ from engine.paper_loop import run_paper_loop
 
 
 def fetch_yahoo_5m(symbol: str) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Fetch 1d 5-min bars from Yahoo Finance for paper dry-run inspection."""
-    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=5m"
+    """Fetch 15d 5-min bars from Yahoo Finance to return today's bars + opening RVOL."""
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=15d&interval=5m"
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     doc = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
     res = doc["chart"]["result"][0]
     q = res["indicators"]["quote"][0]
-    bars = [
-        {"t": t, "o": o, "h": h, "l": l, "c": c, "v": v or 0}
-        for t, o, h, l, c, v in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"], q["volume"])
-        if None not in (o, h, l, c)
-    ]
+    ist_off = timedelta(hours=5, minutes=30)
+    by_day: Dict[str, List[Dict[str, Any]]] = {}
+    for t, o, h, l, c, v in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"], q["volume"]):
+        if None in (o, h, l, c):
+            continue
+        d_str = (datetime.fromtimestamp(int(t), tz=timezone.utc) + ist_off).date().isoformat()
+        by_day.setdefault(d_str, []).append({"t": t, "o": o, "h": h, "l": l, "c": c, "v": v or 0})
+
+    days = sorted(by_day.keys())
+    today_bars = by_day[days[-1]] if days else []
+    prev_or_vols = [sum(float(b["v"]) for b in by_day[d][:3]) for d in days[:-1] if len(by_day[d]) >= 3]
+    rvol = compute_opening_rvol(today_bars[:3], prev_or_vols) if len(today_bars) >= 3 else None
+
     now_utc = datetime.now(timezone.utc)
-    quote = {"symbol": symbol, "ltp": bars[-1]["c"] if bars else 0.0, "series": "EQ", "ts_utc": now_utc}
-    return bars, quote
+    quote: Dict[str, Any] = {
+        "symbol": symbol,
+        "ltp": today_bars[-1]["c"] if today_bars else 0.0,
+        "series": "EQ",
+        "ts_utc": now_utc,
+    }
+    if rvol is not None:
+        quote["rvol"] = rvol
+    return today_bars, quote
 
 
 def fetch_yahoo_index(symbol: str) -> Dict[str, Any]:

@@ -1,17 +1,83 @@
 """Headless CLI runner for GitHub Actions / scheduled cloud paper trading."""
 
 import argparse
-import os
+import json
 import sys
-from datetime import datetime, timezone
-from typing import List, Optional
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
 
 from adapters.paper_broker import PaperBroker
+from adapters.universe_scanner import select_top_rvol_symbols
 from core.audit import AuditLogger
 from core.config import load_config
+from core.regime import compute_market_regime
 from core.state import DailyState
 from engine.paper_loop import run_paper_loop
 from web.dashboard import fetch_yahoo_5m
+
+IST_OFFSET = timedelta(hours=5, minutes=30)
+LIQUID_NIFTY_POOL = [
+    "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS",
+    "LT.NS", "SBIN.NS", "AXISBANK.NS", "BHARTIARTL.NS", "ITC.NS",
+    "KOTAKBANK.NS", "SUNPHARMA.NS", "TATASTEEL.NS", "MARUTI.NS", "TITAN.NS",
+    "BAJFINANCE.NS", "HINDUNILVR.NS", "ASIANPAINT.NS", "WIPRO.NS", "HCLTECH.NS",
+    "TRENT.NS", "ZOMATO.NS", "TATAMOTORS.NS", "ADANIENT.NS", "POWERGRID.NS",
+]
+
+
+def _fetch_daily_closes(symbol: str) -> List[Dict[str, Any]]:
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=6mo&interval=1d"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    doc = json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+    closes = doc["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+    return [{"c": float(c)} for c in closes if c is not None]
+
+
+def _build_regime_fn():
+    cache: Dict[str, Any] = {"done": False, "regime": None}
+
+    def _get_regime(_now_utc: datetime) -> Optional[Dict[str, Any]]:
+        if not cache["done"]:
+            cache["done"] = True
+            try:
+                nifty_d = _fetch_daily_closes("%5ENSEI")[:-1]
+                vix_d = _fetch_daily_closes("%5EINDIAVIX")[:-1]
+                cache["regime"] = compute_market_regime(nifty_d, vix_d)
+            except Exception:
+                cache["regime"] = None
+        return cache["regime"]
+
+    return _get_regime
+
+
+def _build_scanner_fn(fallback_symbols: List[str], cfg: Dict[str, Any]):
+    cache: Dict[str, Any] = {"selected": None}
+    min_rvol = float(cfg.get("min_rvol", 1.5))
+    top_n = int(cfg.get("top_universe_n", 15))
+
+    def _scan(now_utc: datetime) -> List[str]:
+        hhmm = (now_utc + IST_OFFSET).strftime("%H:%M")
+        if cache["selected"] is not None:
+            return cache["selected"]
+        if hhmm < cfg.get("no_entries_before", "09:30"):
+            return fallback_symbols
+
+        def _stats(sym: str):
+            try:
+                _, q = fetch_yahoo_5m(sym)
+                if q.get("rvol") is not None and q.get("ltp"):
+                    return (float(q["rvol"]), float(q["ltp"]))
+            except Exception:
+                return None
+            return None
+
+        pool = list(dict.fromkeys(fallback_symbols + LIQUID_NIFTY_POOL))
+        ranked = select_top_rvol_symbols(pool, _stats, top_n=top_n, min_rvol=min_rvol)
+        cache["selected"] = [r["symbol"] for r in ranked] if ranked else list(fallback_symbols)
+        return cache["selected"]
+
+    return _scan
 
 
 def run_cli(
@@ -22,6 +88,7 @@ def run_cli(
     once: bool = False,
     poll_seconds: float = 300.0,
     fetch_fn=None,
+    enable_scanner: bool = True,
 ) -> int:
     """Run headless paper ORB loop until 15:15 IST (or 1 cycle with --once)."""
     cfg = load_config(config_path)
@@ -33,6 +100,9 @@ def run_cli(
         broker.cash = round(broker.cash - pos["qty"] * pos["avg_price"], 2)
 
     fetcher = fetch_fn or (lambda sym, _now: fetch_yahoo_5m(sym))
+    scanner_fn = _build_scanner_fn(symbols, cfg) if (enable_scanner and fetch_fn is None) else None
+    regime_fn = _build_regime_fn() if fetch_fn is None else None
+
     events = run_paper_loop(
         symbols=symbols,
         cfg=cfg,
@@ -43,6 +113,8 @@ def run_cli(
         sleep_fn=(lambda _: None) if once else None,
         poll_seconds=0.0 if once else poll_seconds,
         max_iterations=1 if once else 75,
+        scanner_fn=scanner_fn,
+        regime_fn=regime_fn,
     )
     print(f"Completed {len(events)} evaluation(s). Realized PnL: ₹{ds.data['realized_pnl']} (Net ₹{ds.data.get('net_realized_pnl', ds.data['realized_pnl'])})")
     return 0
