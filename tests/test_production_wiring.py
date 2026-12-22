@@ -54,6 +54,7 @@ class TestProductionWiring(unittest.TestCase):
                 rv = 0.8 if sym == "LOWVOL.NS" else 2.0
                 return bars, {"symbol": sym, "ltp": 1020.0, "ts_utc": int(now.timestamp()), "series": "EQ", "rvol": rv}
 
+            from core.state import ist_date_str
             with patch("engine.paper_loop.datetime") as mock_dt:
                 mock_dt.now.return_value = now_utc
                 rc = run_cli(
@@ -65,7 +66,7 @@ class TestProductionWiring(unittest.TestCase):
                     enable_scanner=False,
                 )
             self.assertEqual(rc, 0)
-            with open(f"{tmp}/daily-2026-12-21.json", "r", encoding="utf-8") as f:
+            with open(f"{tmp}/daily-{ist_date_str()}.json", "r", encoding="utf-8") as f:
                 ds = json.load(f)
             self.assertEqual(ds["trades_today"], 1)
             self.assertEqual(list(ds["positions"].keys()), ["HIGHVOL.NS"])
