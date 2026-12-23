@@ -27,6 +27,7 @@ class TestQAStressAndEdgeCases(unittest.TestCase):
     def test_cash_exhaustion_blocks_cleanly_and_multi_position_flatten(self) -> None:
         """Two open positions exhausting cash must BLOCK 3rd trade cleanly, and flat_by closes per symbol."""
         cfg = load_config()
+        cfg["max_order_inr"] = 25000
         t0 = int(datetime(2026, 12, 18, 3, 45, tzinfo=timezone.utc).timestamp())
         now_entry = datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc)  # 10:00 IST
         broker = PaperBroker(initial_cash=50000.0)
@@ -96,6 +97,7 @@ class TestQAStressAndEdgeCases(unittest.TestCase):
     def test_boundary_inputs_and_rvol_threshold(self) -> None:
         """Boundary RVOL (1.499 vs 1.500), empty bars, and zero qty must behave safely."""
         cfg = load_config()
+        cfg["max_order_inr"] = 25000
         t0 = int(datetime(2026, 12, 18, 3, 45, tzinfo=timezone.utc).timestamp())
         now_entry = datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc)
         bars = self._bars_buy(t0, base=100.0)
@@ -121,6 +123,7 @@ class TestQAStressAndEdgeCases(unittest.TestCase):
     def test_paper_loop_isolates_bad_symbol_and_flattens_at_1515(self) -> None:
         """One failing symbol feed must not stop other symbols or 15:15 IST flatten."""
         cfg = load_config()
+        cfg["max_order_inr"] = 25000
         t0 = int(datetime(2026, 12, 18, 3, 45, tzinfo=timezone.utc).timestamp())
         times = [
             datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc),  # 10:00 IST
